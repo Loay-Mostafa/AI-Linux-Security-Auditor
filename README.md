@@ -1,107 +1,81 @@
-# AI-Linux-Security-Auditor
-# 🤖 AI Linux Security Auditor
+# Linux Security Auditor
 
-> A smart Flask-based web application for auditing Linux systems.  
-> Combines traditional security checks with **AI-powered analysis** to deliver actionable insights, remote audit support, and email reporting—all through a sleek web dashboard.
+Run Linux security checks on the local machine or an authorized remote host from a Flask dashboard. The application collects a timestamped text report, summarizes findings with local rules and can email the results. An optional OpenRouter integration supports language-model analysis.
 
----
+![Audit dashboard](images/dashboard1.png)
 
-## 🚀 Features
+## What the audit covers
 
-### 🔐 Password Security Checks
-- Detects empty or default passwords
-- Validates `/etc/shadow` file permissions
-- Scans for plaintext passwords in config files
-- Evaluates current password policy settings
+| Category | Report contents |
+|---|---|
+| Network | Listening ports and associated service information where available |
+| File permissions | Permission checks for selected system files |
+| User accounts | Account listings and indicators for manual review |
+| Software updates | Available packages reported by APT or YUM |
+| Password settings | Shadow file permissions and ownership, password aging settings and possible plaintext credentials in configuration files |
 
-### 📧 Email Report Delivery
-- Prompts user for recipient email after audit
-- Converts reports to **HTML** or **PDF**
-- Sends formatted report as an email attachment
-- Includes a brief summary in the email body
+Password checks identify configuration indicators. They do not verify whether a user has chosen a default password.
 
-### 🤖 AI-Powered Analysis & Recommendations
-- Analyzes audit results using **OpenAI API** or local rules
-- Highlights critical findings
-- Generates actionable recommendations
-- Displays insights in the dashboard and email
+## How it works
 
-### 🔒 Remote SSH Audit Support
-- Audit remote Linux servers over SSH
-- Supports password & key-based authentication
-- Securely transfers and runs audit scripts
-- Retrieves and analyzes remote results
-
----
-
-## 📸 Screenshots
-
-### 🖥️ Dashboard Interface
-
-![Dashboard 1](images/dashboard1.png)  
-*Main dashboard showing system audit overview.*
-
-
-### 📧 Email Report
-
-![Email Report](images/email_report.png)  
-*Example of the formatted email report with summary and attachment.*
-
----
-
-## ⚙️ Setup Instructions
-
-## Setup Instructions
-
-1. Install the required dependencies:
-```
-pip install -r requirements.txt
+```mermaid
+flowchart TD
+    A[Flask dashboard] --> B[Local Bash execution]
+    A --> C[Remote execution via Paramiko and SSH]
+    B --> D[Timestamped audit report]
+    C -->|SFTP retrieval| D
+    D --> E[AuditAnalyzer]
+    E --> F[Local rules]
+    E --> G[Optional OpenRouter analysis]
+    F --> H[Summary, findings and recommendations]
+    G --> H
+    H --> I[HTML email or PDF attachment]
 ```
 
-2. Configure email settings in app.py:
-```python
-app.config['MAIL_SERVER'] = 'your_smtp_server'
-app.config['MAIL_PORT'] = 587
-app.config['MAIL_USERNAME'] = 'your_email@example.com'
-app.config['MAIL_PASSWORD'] = 'your_app_password'
-app.config['MAIL_DEFAULT_SENDER'] = ('System Audit', 'your_email@example.com')
+The remote workflow accepts password authentication or an SSH key path on the Flask host. Paramiko transfers the Bash script, executes it over SSH, retrieves the report and attempts cleanup. Flask keeps the latest report path and analysis in the session for email delivery.
+
+## Setup
+
+Use a Linux environment with Python 3, Bash, sudo and the native libraries required by WeasyPrint. The audit script requires root privileges. The Flask process invokes it through sudo, so the audit must be able to run without an interactive prompt. The same requirement applies to the SSH user for remote checks.
+
+```bash
+git clone https://github.com/Loay-Mostafa/AI-Linux-Security-Auditor.git
+cd AI-Linux-Security-Auditor
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-3. (Optional) Set your OpenAI API key for enhanced AI analysis:
-```python
-os.environ['OPENAI_API_KEY'] = 'your-openai-api-key'
-```
+### Configuration
 
-4. Run the application:
-```
+- **Local analysis** runs by default. No external model credentials are required.
+- **Optional AI analysis** uses the OpenAI Python SDK with the OpenRouter endpoint. The current `app.py` assigns an empty string to `OPENROUTER_API_KEY` before creating the analyzer. To enable this path, remove that assignment in your local copy and provide the environment variable before startup. The configured model identifier is `deepseek/deepseek-prover-v2:free`. Availability has not been verified. Only enable external processing for reports approved for sharing.
+- **Email** uses Flask-Mail. Configure the SMTP server, port, transport settings, username, password and default sender in the local application configuration. Keep private values out of version control.
+
+### Run locally
+
+```bash
 python app.py
 ```
 
-5. Access the web interface at http://localhost:5000
+Open [the dashboard application](http://localhost:5000) and sign in using the login configuration in `app.py`. The bundled entry point starts the Flask development server in debug mode on all interfaces. Use an isolated development environment.
 
-## Usage
+1. Select **Run New Audit** for the local host or **Remote Audit** to enter connection details for an authorized server.
+2. Review the generated report and analysis. The remote form redirects to the dashboard after success.
+3. Open the email form, enter the recipient and choose HTML for an inline message or PDF for an attachment.
 
-### Local Audit
-1. Log in to the dashboard
-2. Click "Run New Audit" to perform a local system audit
-3. Review the results in the dashboard
-4. Click "Send Report via Email" to send the report to your email
+![Example email report](images/email_report.png)
 
-### Remote Audit
-1. Navigate to the "Remote Audit" page from the sidebar
-2. Enter the SSH connection details for the remote server
-3. Run the audit and review the results
-4. Send the report via email if desired
+## Interpreting the dashboard
 
-## Notes
-- The application requires sudo privileges to run the audit script
-- For remote audits, the SSH user must have sudo privileges on the remote server
-- If not using OpenAI API, the system will fall back to local pattern-based analysis
-- Email functionality requires valid SMTP server credentials
+The overview counters and recent-issue table use fixed demonstration data from `dashboard()`. Use the generated report for findings from a specific run. The local analyzer uses pattern matching. The optional language-model path can return a summary, critical findings and recommendations.
 
-## Files
-- `app.py`: Main Flask application
-- `system_audit.sh`: Bash script that performs the system audit
-- `audit_analyzer.py`: AI-powered analysis of audit reports
-- `remote_audit.py`: Handles SSH connections and remote script execution
-- `templates/`: HTML templates for the web interface
+## Source guide
+
+| File | Role |
+|---|---|
+| [app.py](app.py) | Flask routes, session handling, audit orchestration and email delivery |
+| [system_audit.sh](system_audit.sh) | Five check categories and timestamped report generation |
+| [remote_audit.py](remote_audit.py) | Paramiko connections, SFTP transfer, execution and cleanup |
+| [audit_analyzer.py](audit_analyzer.py) | Local analysis, OpenRouter integration and HTML formatting |
+| [templates/](templates/) | Jinja2 pages and JavaScript form handling |
